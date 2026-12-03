@@ -43,7 +43,7 @@ describe("exitPoolsFor", () => {
   it("handles the token on the quote side", () => {
     const p = pool({ address: "p1", baseMint: USDC_MINT, quoteMint: TOKEN, baseLiquidityUsd: 40_000, quoteLiquidityUsd: 90_000 });
     expect(exitPoolsFor(TOKEN, [p])).toEqual([
-      { address: "p1", dex: "raydium", exitMint: USDC_MINT, exitLiquidityUsd: 40_000 },
+      { address: "p1", dex: "raydium", exitMint: USDC_MINT, exitLiquidityUsd: 40_000, reserveUsd: null },
     ]);
   });
 
