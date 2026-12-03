@@ -1,13 +1,7 @@
-import { TtlCache } from "@/lib/cache";
 import { cgStats } from "@/lib/coingecko/client";
-import { scanWallet, type ScanResult } from "@/lib/scan";
+import { getScan } from "@/lib/scan-cache";
 import { isSolanaAddress } from "@/lib/solana/address";
 import { RpcError } from "@/lib/solana/rpc";
-
-const SCAN_TTL_MS = 60_000;
-const scanCache = new TtlCache<ScanResult>(SCAN_TTL_MS, 500);
-/** One scan per address at a time: a double click does not cost twice. */
-const inFlight = new Map<string, Promise<ScanResult>>();
 
 /**
  * POST /api/scan  { "address": "<base58 Solana address>" }
@@ -24,23 +18,12 @@ export async function POST(request: Request) {
   if (typeof address !== "string" || !isSolanaAddress(address.trim())) {
     return badRequest("That is not a valid Solana address");
   }
-  const key = address.trim();
-
-  const cached = scanCache.get(key);
-  if (cached) return Response.json(cached, { headers: { "x-exitlens-cache": "hit" } });
 
   const callsBefore = cgStats.requests;
-  let pending = inFlight.get(key);
-  if (!pending) {
-    pending = scanWallet(key).finally(() => inFlight.delete(key));
-    inFlight.set(key, pending);
-  }
-
   try {
-    const result = await pending;
-    scanCache.set(key, result);
-    const headers: Record<string, string> = { "x-exitlens-cache": "miss" };
-    if (process.env.NODE_ENV !== "production") {
+    const { result, cached } = await getScan(address.trim());
+    const headers: Record<string, string> = { "x-exitlens-cache": cached ? "hit" : "miss" };
+    if (!cached && process.env.NODE_ENV !== "production") {
       // Dev only, approximate if scans overlap: CoinGecko calls this scan made.
       headers["x-exitlens-coingecko-calls"] = String(cgStats.requests - callsBefore);
     }
