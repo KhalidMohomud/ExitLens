@@ -241,7 +241,6 @@ lib/
   summary.ts, share-card.ts, format.ts
 docs/
   images/                  screenshots and diagrams used here
-  diagrams/                HTML sources of the two diagrams
 assets/fonts/              Geist (SIL Open Font License) for the share card
 ```
 
