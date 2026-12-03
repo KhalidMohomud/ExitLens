@@ -10,8 +10,7 @@
 </p>
 
 <p align="center">
-  <b>Live app:</b> <i>link added after deploy</i> ·
-  <b>Demo video:</b> <i>link added after recording</i> ·
+  <b>Live app: <a href="https://lens-phi-ten.vercel.app">lens-phi-ten.vercel.app</a></b> ·
   Data by <a href="https://www.coingecko.com/en/api">CoinGecko</a>
 </p>
 
@@ -208,7 +207,7 @@ npm run build
 **`POST /api/scan`**: scan a wallet.
 
 ```bash
-curl -X POST https://<your-domain>/api/scan \
+curl -X POST https://lens-phi-ten.vercel.app/api/scan \
   -H 'content-type: application/json' \
   -d '{"address": "<Solana address>"}'
 ```
