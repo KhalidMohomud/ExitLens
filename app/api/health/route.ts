@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { TtlCache } from "@/lib/cache";
 import { getCoinGeckoConfig } from "@/lib/coingecko/config";
 import { cgFetch, CoinGeckoError } from "@/lib/coingecko/client";
 import { getRpcConfig, rpc } from "@/lib/solana/rpc";
@@ -16,6 +17,16 @@ type KeyUsage = {
   current_remaining_monthly_calls?: number;
 };
 
+type Report = { body: Record<string, unknown>; status: number };
+
+/**
+ * Each check spends 2 CoinGecko calls, and the route is public: in production
+ * one report serves everyone for 5 minutes. In dev it always checks afresh.
+ */
+const HEALTH_TTL_MS = 5 * 60_000;
+const reports = new TtlCache<Report>(HEALTH_TTL_MS, 1);
+let pending: Promise<Report> | undefined;
+
 /**
  * GET /api/health
  * Checks that the CoinGecko key is set and works for onchain data.
@@ -24,13 +35,28 @@ type KeyUsage = {
 export async function GET() {
   await connection(); // always run at request time, never prerendered
 
+  const useCache = process.env.NODE_ENV === "production";
+  const cached = useCache ? reports.get("health") : undefined;
+  if (cached) {
+    return Response.json(cached.body, { status: cached.status, headers: { "x-exitlens-cache": "hit" } });
+  }
+
+  pending ??= checkHealth().finally(() => (pending = undefined));
+  const report = await pending;
+  if (useCache) reports.set("health", report);
+  return Response.json(report.body, { status: report.status });
+}
+
+async function checkHealth(): Promise<Report> {
   const { tier, apiKey } = getCoinGeckoConfig();
   const solanaRpc = await checkRpc();
+  const checkedAt = new Date().toISOString();
 
   if (!apiKey) {
-    return Response.json(
-      {
+    return {
+      body: {
         ok: false,
+        checkedAt,
         coingecko: {
           tier,
           configured: false,
@@ -39,8 +65,8 @@ export async function GET() {
         },
         rpc: solanaRpc,
       },
-      { status: 503 },
-    );
+      status: 503,
+    };
   }
 
   const started = Date.now();
@@ -51,9 +77,10 @@ export async function GET() {
     const solPriceUsd = Number(Object.values(price.data.attributes.token_prices)[0]);
     const usage = tier === "pro" ? await readUsage() : null;
 
-    return Response.json(
-      {
+    return {
+      body: {
         ok: solanaRpc.ok,
+        checkedAt,
         coingecko: {
           tier,
           configured: true,
@@ -64,17 +91,18 @@ export async function GET() {
         },
         rpc: solanaRpc,
       },
-      { status: solanaRpc.ok ? 200 : 503 },
-    );
+      status: solanaRpc.ok ? 200 : 503,
+    };
   } catch (err) {
     const status = err instanceof CoinGeckoError ? err.status : 0;
     const hint =
       tier === "pro" && [400, 401, 403].includes(status)
         ? "If this is a Demo key, set COINGECKO_API_TIER=demo in .env.local"
         : undefined;
-    return Response.json(
-      {
+    return {
+      body: {
         ok: false,
+        checkedAt,
         coingecko: {
           tier,
           configured: true,
@@ -85,8 +113,8 @@ export async function GET() {
         },
         rpc: solanaRpc,
       },
-      { status: 503 },
-    );
+      status: 503,
+    };
   }
 }
 
