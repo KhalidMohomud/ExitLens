@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { shortAddress } from "@/lib/format";
 import type { ScanResult } from "@/lib/scan-types";
 import { isSolanaAddress } from "@/lib/solana/address";
 import { Results } from "./results";
@@ -22,7 +30,8 @@ function useAddressFromUrl(): string | null {
   );
 }
 
-export function Scanner() {
+/** `idle` is shown before the first scan (e.g. how it works). */
+export function Scanner({ idle }: { idle?: ReactNode }) {
   const urlAddress = useAddressFromUrl();
   const [typed, setTyped] = useState<string | null>(null); // null until the user edits
   const input = typed ?? urlAddress ?? "";
@@ -99,7 +108,7 @@ export function Scanner() {
           placeholder="Paste a Solana wallet address"
           autoComplete="off"
           spellCheck={false}
-          className="h-14 w-full min-w-0 rounded-xl sm:flex-1 border border-line bg-card px-4 font-mono text-sm shadow-sm outline-none transition placeholder:font-sans placeholder:text-base placeholder:text-muted focus:border-ink"
+          className="h-14 w-full min-w-0 rounded-xl border border-line bg-card px-4 font-mono text-sm shadow-sm outline-none transition placeholder:font-sans placeholder:text-base placeholder:text-muted focus:border-ink focus:ring-4 focus:ring-ink/5 sm:flex-1"
         />
         <button
           type="submit"
@@ -111,7 +120,8 @@ export function Scanner() {
       </form>
 
       <div aria-live="polite">
-        {state.kind === "loading" && <Loading />}
+        {state.kind === "idle" && !urlAddress && idle}
+        {state.kind === "loading" && <Loading address={state.address} />}
         {state.kind === "error" && (
           <p className="rounded-xl border border-loss/30 bg-loss/5 px-4 py-3 text-loss">
             {state.message}
@@ -125,17 +135,36 @@ export function Scanner() {
   );
 }
 
-function Loading() {
+const LOADING_STEPS = [
+  "Reading token balances from Solana",
+  "Pricing every token with CoinGecko",
+  "Measuring the SOL, USDC and USDT in each token's pools",
+];
+
+/** Skeleton of the summary card, so the layout does not jump when results land. */
+function Loading({ address }: { address: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-card p-6">
-      <div className="flex items-center gap-3">
-        <span className="h-3 w-3 animate-ping rounded-full bg-ink" />
-        <p className="font-medium">Scanning wallet. This takes 3 to 10 seconds.</p>
+    <div className="rounded-2xl border border-line bg-card p-6 sm:p-8">
+      <div className="flex items-center justify-between font-mono text-xs text-muted">
+        <p>Wallet {shortAddress(address)}</p>
+        <p>3 to 10 seconds</p>
       </div>
-      <ol className="mt-4 space-y-1 pl-6 text-sm text-muted">
-        <li>1. Reading token balances from Solana</li>
-        <li>2. Pricing every token with CoinGecko</li>
-        <li>3. Measuring how much SOL, USDC and USDT sits in each token&apos;s pools</li>
+      <div className="mt-6 h-9 w-3/4 animate-pulse rounded-lg bg-line/70 sm:h-10" />
+      <div className="mt-8 grid grid-cols-2 gap-6">
+        <div className="h-10 animate-pulse rounded-lg bg-line/60" />
+        <div className="h-10 animate-pulse rounded-lg bg-line/60" />
+      </div>
+      <div className="mt-6 h-3 animate-pulse rounded-full bg-line/60" />
+      <ol className="mt-8 space-y-2 text-sm text-muted">
+        {LOADING_STEPS.map((step, i) => (
+          <li key={step} className="flex items-center gap-3">
+            <span
+              className="h-1.5 w-1.5 animate-pulse rounded-full bg-ink"
+              style={{ animationDelay: `${i * 300}ms` }}
+            />
+            {step}
+          </li>
+        ))}
       </ol>
     </div>
   );

@@ -31,3 +31,12 @@ body {
   background: var(--paper);
   color: var(--ink);
 }
+
+/* The part of the value lost getting out. */
+.hatch-loss {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--loss) 75%, transparent) 0 5px,
+    color-mix(in oklab, var(--loss) 20%, transparent) 5px 10px
+  );
+}
