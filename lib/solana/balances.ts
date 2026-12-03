@@ -12,8 +12,12 @@ export type Holding = {
   balance: number;
   decimals: number;
   program: "native" | "spl-token" | "token-2022";
-  /** At least one of the wallet's accounts for this mint is frozen: it cannot be sold. */
-  frozen: boolean;
+  /**
+   * Part of `balance` sitting in frozen token accounts: it cannot be moved, so
+   * cannot be sold. A wallet can hold several accounts for one mint, and only
+   * some of them may be frozen.
+   */
+  frozenBalance: number;
 };
 
 export type WalletBalances = {
@@ -60,7 +64,7 @@ export async function getWalletBalances(address: string): Promise<WalletBalances
     const existing = byMint.get(h.mint);
     if (existing) {
       existing.balance += h.balance;
-      existing.frozen ||= h.frozen;
+      existing.frozenBalance += h.frozenBalance;
     } else {
       byMint.set(h.mint, { ...h });
     }
@@ -72,7 +76,7 @@ export async function getWalletBalances(address: string): Promise<WalletBalances
       balance: lamports.value / LAMPORTS_PER_SOL,
       decimals: 9,
       program: "native",
-      frozen: false,
+      frozenBalance: 0,
     });
   }
 
@@ -86,13 +90,14 @@ export async function getWalletBalances(address: string): Promise<WalletBalances
         nftsIgnored++;
         continue;
       }
+      // uiAmountString honours Token-2022 scaled/interest-bearing amounts.
+      const balance = Number(amount.uiAmountString ?? Number(amount.amount) / 10 ** amount.decimals);
       add({
         mint: info.mint,
-        // uiAmountString honours Token-2022 scaled/interest-bearing amounts.
-        balance: Number(amount.uiAmountString ?? Number(amount.amount) / 10 ** amount.decimals),
+        balance,
         decimals: amount.decimals,
         program,
-        frozen: info.state === "frozen",
+        frozenBalance: info.state === "frozen" ? balance : 0,
       });
     }
   };

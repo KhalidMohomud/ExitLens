@@ -133,14 +133,41 @@ describe("estimateExit: edge cases", () => {
     expect(e.score).toBe("EASY");
   });
 
-  it("a frozen account is TRAPPED with $0 exit, even for a major", () => {
+  it("a fully frozen balance is TRAPPED with $0 exit, even for a major", () => {
     const e = est(
-      estimateExit({ amount: 50, priceUsd: 1, exitLiquidityUsd: [1_000_000], isMajor: true, frozen: true }),
+      estimateExit({ amount: 50, priceUsd: 1, exitLiquidityUsd: [1_000_000], isMajor: true, frozenAmount: 50 }),
     );
     expect(e.paperUsd).toBe(50);
     expect(e.exitUsd).toBe(0);
     expect(e.score).toBe("TRAPPED");
     expect(e.reason).toBe("token account is frozen");
+  });
+
+  it("a partly frozen major loses only the frozen part", () => {
+    // Real case: one small frozen USDC account must not zero a large balance.
+    const e = est(
+      estimateExit({ amount: 1_000_000, priceUsd: 1, exitLiquidityUsd: [], isMajor: true, frozenAmount: 5 }),
+    );
+    expect(e.exitUsd).toBe(999_995);
+    expect(e.score).toBe("EASY");
+    expect(e.reason).toBe("part of this balance is frozen");
+  });
+
+  it("a partly frozen token sells only the unfrozen part into the pool", () => {
+    const e = est(
+      estimateExit({ amount: 100, priceUsd: 1, exitLiquidityUsd: [1_000_000], frozenAmount: 40 }),
+    );
+    expect(e.paperUsd).toBe(100);
+    expect(e.exitUsd).toBeCloseTo(sellInto(1_000_000, 60), 9);
+    expect(e.score).toBe("TRAPPED"); // 40% of the paper value cannot move
+    expect(e.reason).toBe("part of this balance is frozen");
+  });
+
+  it("clamps a bad frozen amount to the balance", () => {
+    const over = est(estimateExit({ amount: 10, priceUsd: 1, exitLiquidityUsd: [], isMajor: true, frozenAmount: 99 }));
+    expect(over.exitUsd).toBe(0);
+    const nan = est(estimateExit({ amount: 10, priceUsd: 1, exitLiquidityUsd: [], isMajor: true, frozenAmount: Number.NaN }));
+    expect(nan.exitUsd).toBe(10);
   });
 });
 

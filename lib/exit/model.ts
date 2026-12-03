@@ -61,8 +61,11 @@ export type ExitInput = {
   exitLiquidityUsd: number[];
   /** SOL, USDC, USDT: always EASY at spot price, the model is skipped. */
   isMajor?: boolean;
-  /** A frozen token account cannot be transferred, so cannot be sold. */
-  frozen?: boolean;
+  /**
+   * Part of `amount` held in frozen token accounts. It cannot be transferred,
+   * so it is counted at paper value but exits at $0.
+   */
+  frozenAmount?: number;
 };
 
 export type ExitEstimate =
@@ -99,14 +102,25 @@ export function estimateExit(input: ExitInput): ExitEstimate {
     .filter((usd) => Number.isFinite(usd) && usd > 0)
     .reduce((sum, usd) => sum + usd, 0);
 
-  if (input.frozen) {
+  const frozen = Math.min(Math.max(input.frozenAmount ?? 0, 0), amount) || 0;
+  const sellablePaperUsd = (amount - frozen) * priceUsd;
+  const partlyFrozen = frozen > 0;
+
+  if (amount > 0 && frozen === amount) {
     return estimated(paperUsd, 0, "TRAPPED", "token account is frozen", liquidity);
   }
   if (input.isMajor) {
-    return estimated(paperUsd, paperUsd, "EASY", "major asset, priced at spot", liquidity);
+    const slippage = paperUsd === 0 ? 0 : (paperUsd - sellablePaperUsd) / paperUsd;
+    return estimated(
+      paperUsd,
+      sellablePaperUsd,
+      scoreForSlippage(slippage),
+      partlyFrozen ? "part of this balance is frozen" : "major asset, priced at spot",
+      liquidity,
+    );
   }
 
-  const exitUsd = paperUsd === 0 ? 0 : sellInto(liquidity, paperUsd);
+  const exitUsd = sellInto(liquidity, sellablePaperUsd);
   const slippage = paperUsd === 0 ? 0 : (paperUsd - exitUsd) / paperUsd;
 
   if (liquidity === 0) {
@@ -116,8 +130,9 @@ export function estimateExit(input: ExitInput): ExitEstimate {
     return estimated(paperUsd, exitUsd, "TRAPPED", "pools are too small to sell into", liquidity);
   }
   const score = scoreForSlippage(slippage);
-  const reason =
-    score === "EASY"
+  const reason = partlyFrozen
+    ? "part of this balance is frozen"
+    : score === "EASY"
       ? "deep enough to sell at close to spot"
       : score === "HARD"
         ? "selling moves the price against you"
