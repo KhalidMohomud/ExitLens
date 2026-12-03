@@ -1,7 +1,7 @@
 import "server-only";
+import { WSOL_MINT } from "./mints";
 import { rpc } from "./rpc";
 
-export const WSOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const LAMPORTS_PER_SOL = 1_000_000_000;
