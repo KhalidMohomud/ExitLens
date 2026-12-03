@@ -7,10 +7,13 @@ import {
   listTokenPools,
   type Pool,
 } from "@/lib/coingecko/onchain";
-import { estimateExit, type ExitScore } from "@/lib/exit/model";
+import { estimateExit } from "@/lib/exit/model";
 import { exitPoolsFor, pairsWithExitAsset } from "@/lib/exit/pools";
-import { getWalletBalances, type Holding } from "@/lib/solana/balances";
+import type { ScanResult, SkippedToken, TokenRow } from "@/lib/scan-types";
+import { getWalletBalances } from "@/lib/solana/balances";
 import { MAJOR_COIN_IDS, WSOL_MINT } from "@/lib/solana/mints";
+
+export type { ScanResult, SkippedToken, TokenRow };
 
 /** Tokens priced per scan. Exchange wallets hold thousands of spam tokens. */
 export const MAX_MINTS_PER_SCAN = 600;
@@ -18,54 +21,6 @@ export const MAX_MINTS_PER_SCAN = 600;
 const DEEP_POOL_TOKENS = 25;
 const DEEP_POOL_MIN_PAPER_USD = 1;
 const POOL_LIST_CONCURRENCY = 4;
-
-export type TokenRow = {
-  mint: string;
-  symbol: string | null;
-  name: string | null;
-  imageUrl: string | null;
-  program: Holding["program"];
-  balance: number;
-  priceUsd: number;
-  paperUsd: number;
-  exitUsd: number;
-  /** 0..1 */
-  slippagePct: number;
-  score: ExitScore;
-  /** Plain-language reason for the score. */
-  reason: string;
-  /** SOL/USDC/USDT the estimate could sell into, all pools together. */
-  exitLiquidityUsd: number;
-  /** Deepest usable pool: its reserve_in_usd (both sides) and DEX. */
-  poolReserveUsd: number | null;
-  dex: string | null;
-  poolsUsed: number;
-  /** Tokens in frozen accounts: counted at paper value, exit at $0. */
-  frozenBalance: number;
-};
-
-/** Held but not valued: shown as "unknown, not counted", never as $0. */
-export type SkippedToken = {
-  mint: string;
-  symbol: string | null;
-  balance: number;
-  reason: string;
-};
-
-export type ScanResult = {
-  address: string;
-  paperValueUsd: number;
-  realExitValueUsd: number;
-  /** 0..1: share of paper value lost getting out. */
-  lossPct: number;
-  /** Sorted by paper value, largest first. */
-  tokens: TokenRow[];
-  skipped: SkippedToken[];
-  /** Holdings over MAX_MINTS_PER_SCAN, not looked up at all. */
-  notScannedCount: number;
-  nftsIgnored: number;
-  generatedAt: string;
-};
 
 const isMajor = (mint: string) => Object.hasOwn(MAJOR_COIN_IDS, mint);
 
