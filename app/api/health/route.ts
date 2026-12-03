@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { getCoinGeckoConfig } from "@/lib/coingecko/config";
 import { cgFetch, CoinGeckoError } from "@/lib/coingecko/client";
+import { getRpcConfig, rpc } from "@/lib/solana/rpc";
 
 const WSOL_MINT = "So11111111111111111111111111111111111111112";
 
@@ -24,7 +25,7 @@ export async function GET() {
   await connection(); // always run at request time, never prerendered
 
   const { tier, apiKey } = getCoinGeckoConfig();
-  const helius = { configured: Boolean(process.env.HELIUS_API_KEY?.trim()) };
+  const solanaRpc = await checkRpc();
 
   if (!apiKey) {
     return Response.json(
@@ -36,7 +37,7 @@ export async function GET() {
           ok: false,
           error: "COINGECKO_API_KEY is not set (put it in .env.local)",
         },
-        helius,
+        rpc: solanaRpc,
       },
       { status: 503 },
     );
@@ -50,18 +51,21 @@ export async function GET() {
     const solPriceUsd = Number(Object.values(price.data.attributes.token_prices)[0]);
     const usage = tier === "pro" ? await readUsage() : null;
 
-    return Response.json({
-      ok: true,
-      coingecko: {
-        tier,
-        configured: true,
-        ok: true,
-        latencyMs: Date.now() - started,
-        solPriceUsd: Number.isFinite(solPriceUsd) ? solPriceUsd : null,
-        usage,
+    return Response.json(
+      {
+        ok: solanaRpc.ok,
+        coingecko: {
+          tier,
+          configured: true,
+          ok: true,
+          latencyMs: Date.now() - started,
+          solPriceUsd: Number.isFinite(solPriceUsd) ? solPriceUsd : null,
+          usage,
+        },
+        rpc: solanaRpc,
       },
-      helius,
-    });
+      { status: solanaRpc.ok ? 200 : 503 },
+    );
   } catch (err) {
     const status = err instanceof CoinGeckoError ? err.status : 0;
     const hint =
@@ -79,10 +83,22 @@ export async function GET() {
           error: err instanceof Error ? err.message : "unknown error",
           hint,
         },
-        helius,
+        rpc: solanaRpc,
       },
       { status: 503 },
     );
+  }
+}
+
+/** Solana RPC reachability: Helius if HELIUS_API_KEY is set, else public RPC. */
+async function checkRpc() {
+  const { provider } = getRpcConfig();
+  const configured = provider === "helius";
+  try {
+    const slot = await rpc<number>("getSlot", []);
+    return { configured, provider, ok: true, slot };
+  } catch (err) {
+    return { configured, provider, ok: false, error: (err as Error).message };
   }
 }
 
