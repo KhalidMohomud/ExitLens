@@ -11,6 +11,9 @@ import { cardFilename, shareText } from "@/lib/share-card";
 export function SharePanel({ result }: { result: ScanResult }) {
   const [image, setImage] = useState<"loading" | "loaded" | "failed">("loading");
   const [copied, setCopied] = useState(false);
+  const [saving, setSaving] = useState<
+    { kind: "idle" } | { kind: "working" } | { kind: "error"; message: string }
+  >({ kind: "idle" });
 
   const query = `address=${encodeURIComponent(result.address)}`;
   const cardUrl = `/api/card?${query}`;
@@ -25,6 +28,36 @@ export function SharePanel({ result }: { result: ScanResult }) {
     const t = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(t);
   }, [copied]);
+
+  /**
+   * Fetch the PNG rather than link to it: an error (e.g. a rate limit) is shown
+   * here instead of being saved as a broken .png. `force-cache` reuses the
+   * preview already loaded, so the file matches what is on screen.
+   */
+  async function download() {
+    setSaving({ kind: "working" });
+    try {
+      const res = await fetch(cardUrl, { cache: "force-cache" });
+      if (!res.ok || !res.headers.get("content-type")?.startsWith("image/")) {
+        const body: unknown = await res.json().catch(() => null);
+        const message =
+          body && typeof body === "object" && "error" in body && typeof body.error === "string"
+            ? body.error
+            : "Could not make the card. Try again in a minute.";
+        setSaving({ kind: "error", message });
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = cardFilename(result.address);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      setSaving({ kind: "idle" });
+    } catch {
+      setSaving({ kind: "error", message: "Network error. Check your connection and try again." });
+    }
+  }
 
   async function copyLink() {
     try {
@@ -72,19 +105,20 @@ export function SharePanel({ result }: { result: ScanResult }) {
           on X, Telegram and Discord.
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <a
-            href={`${cardUrl}&download=1`}
-            download={cardFilename(result.address)}
-            className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-ink px-4 sm:h-10 text-sm font-medium text-card transition hover:bg-black"
+          <button
+            type="button"
+            onClick={download}
+            disabled={saving.kind === "working"}
+            className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-ink px-4 text-sm font-medium text-card transition hover:bg-black disabled:cursor-wait disabled:opacity-70 sm:h-10"
           >
             <DownloadIcon />
-            Download PNG
-          </a>
+            {saving.kind === "working" ? "Preparing…" : "Download PNG"}
+          </button>
           <a
             href={postUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-line bg-card px-4 sm:h-10 text-sm font-medium transition hover:border-ink"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-line bg-card px-4 text-sm font-medium transition hover:border-ink sm:h-10"
           >
             <XIcon />
             Post
@@ -92,12 +126,17 @@ export function SharePanel({ result }: { result: ScanResult }) {
           <button
             type="button"
             onClick={copyLink}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-line bg-card px-4 sm:h-10 text-sm font-medium transition hover:border-ink"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-line bg-card px-4 text-sm font-medium transition hover:border-ink sm:h-10"
           >
             {copied ? <CheckIcon /> : <LinkIcon />}
             <span aria-live="polite">{copied ? "Link copied" : "Copy link"}</span>
           </button>
         </div>
+        {saving.kind === "error" && (
+          <p role="alert" className="mt-3 text-sm text-loss">
+            {saving.message}
+          </p>
+        )}
       </div>
     </div>
   );

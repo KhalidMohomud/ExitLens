@@ -1,12 +1,14 @@
 import { cgStats } from "@/lib/coingecko/client";
-import { getScan } from "@/lib/scan-cache";
+import { clientIp } from "@/lib/rate-limit";
+import { getScan, ScanRefused } from "@/lib/scan-cache";
 import { isSolanaAddress } from "@/lib/solana/address";
 import { RpcError } from "@/lib/solana/rpc";
 
 /**
  * POST /api/scan  { "address": "<base58 Solana address>" }
  * Read-only: reads balances and public market data. No wallet connect, no
- * signing, no transactions. Results are cached for 60s per address.
+ * signing, no transactions. Results are cached for 60s per address; new scans
+ * are rate limited (429/503 with Retry-After, see lib/scan-cache.ts).
  */
 export async function POST(request: Request) {
   let address: unknown;
@@ -21,7 +23,7 @@ export async function POST(request: Request) {
 
   const callsBefore = cgStats.requests;
   try {
-    const { result, cached } = await getScan(address.trim());
+    const { result, cached } = await getScan(address.trim(), clientIp(request.headers));
     const headers: Record<string, string> = { "x-exitlens-cache": cached ? "hit" : "miss" };
     if (!cached && process.env.NODE_ENV !== "production") {
       // Dev only, approximate if scans overlap: CoinGecko calls this scan made.
@@ -29,6 +31,7 @@ export async function POST(request: Request) {
     }
     return Response.json(result, { headers });
   } catch (err) {
+    if (err instanceof ScanRefused) return err.toResponse();
     console.error("scan failed:", err instanceof Error ? err.message : err);
     const error =
       err instanceof RpcError

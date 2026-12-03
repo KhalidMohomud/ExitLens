@@ -2,10 +2,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import type { ReactElement } from "react";
-import { getScan } from "@/lib/scan-cache";
+import { clientIp, RateLimiter } from "@/lib/rate-limit";
+import { getScan, ScanRefused } from "@/lib/scan-cache";
 import { cardFilename, shareCard } from "@/lib/share-card";
 import { isSolanaAddress } from "@/lib/solana/address";
 import { BrandImage, CARD_SIZE, CardImage } from "./card-image";
+
+/** Drawing a card costs CPU even from cache: 20 at once, then 30 a minute per client. */
+const renders = new RateLimiter(20, 2_000);
 
 type Font = { name: string; data: Buffer; weight: 400 | 600; style: "normal" };
 
@@ -31,13 +35,23 @@ function loadFonts(): Promise<Font[]> {
 /**
  * GET /api/card?address=<wallet>[&download=1]
  * The share card as a 1200×630 PNG: also the social preview for /?address=.
- * Reuses the 60s scan cache, so a card right after a scan costs no API calls.
+ * Reuses the 60s scan cache, so a card right after a scan costs no API calls;
+ * a new scan goes through the same limits as /api/scan.
  * Without an address it returns the plain ExitLens card.
  */
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const address = params.get("address")?.trim() ?? "";
   const download = params.get("download") === "1";
+  const client = clientIp(request.headers);
+
+  const allowed = renders.take(client);
+  if (!allowed.ok) {
+    return Response.json(
+      { error: `Too many cards from your network. Try again in ${allowed.retryAfterSec}s.` },
+      { status: 429, headers: { "retry-after": String(allowed.retryAfterSec) } },
+    );
+  }
 
   if (!address) return render(<BrandImage />, "public, max-age=3600, s-maxage=86400");
   if (!isSolanaAddress(address)) {
@@ -46,11 +60,14 @@ export async function GET(request: Request) {
 
   let card;
   try {
-    card = shareCard((await getScan(address)).result);
+    card = shareCard((await getScan(address, client)).result);
   } catch (err) {
-    console.error("card scan failed:", err instanceof Error ? err.message : err);
-    // A download asked for this wallet's numbers: say it failed. A link
+    // A download asked for this wallet's numbers: say why it has none. A link
     // preview still gets a card, just not a stale or invented one.
+    if (err instanceof ScanRefused) {
+      return download ? err.toResponse() : render(<BrandImage />, "no-store");
+    }
+    console.error("card scan failed:", err instanceof Error ? err.message : err);
     if (download) {
       return Response.json({ error: "The scan failed. Try again in a minute." }, { status: 502 });
     }
