@@ -11,6 +11,7 @@
 
 <p align="center">
   <b>Live app: <a href="https://lens-phi-ten.vercel.app">lens-phi-ten.vercel.app</a></b> ·
+  <b><a href="https://youtu.be/7JjN7-lda9U">Demo video (2 min)</a></b> ·
   Data by <a href="https://www.coingecko.com/en/api">CoinGecko</a>
 </p>
 
