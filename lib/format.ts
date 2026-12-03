@@ -40,6 +40,12 @@ export function formatUsd(n: number): string {
   return usdCompact.format(n);
 }
 
+/** Short form for tight spaces: $73.44K · $2.26M · $512.30 */
+export function formatUsdCompact(n: number): string {
+  if (!Number.isFinite(n)) return "—";
+  return Math.abs(n) >= 1_000 ? usdCompact.format(n) : formatUsd(n);
+}
+
 /** Token prices keep 3 significant digits when tiny: $0.00000206 */
 export function formatPrice(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "—";

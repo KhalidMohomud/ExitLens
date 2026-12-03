@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatAmount, formatPct, formatPrice, formatUsd, shortAddress } from "./format";
+import {
+  formatAmount,
+  formatPct,
+  formatPrice,
+  formatUsd,
+  formatUsdCompact,
+  shortAddress,
+} from "./format";
 
 describe("format", () => {
   it.each([
@@ -11,6 +18,13 @@ describe("format", () => {
     [21_973_326, "$21.97M"],
     [Number.NaN, "—"],
   ])("formatUsd(%s) = %s", (n, out) => expect(formatUsd(n)).toBe(out));
+
+  it.each([
+    [512.3, "$512.30"],
+    [73_439.78, "$73.44K"],
+    [2_256_863, "$2.26M"],
+    [0.001, "<$0.01"],
+  ])("formatUsdCompact(%s) = %s", (n, out) => expect(formatUsdCompact(n)).toBe(out));
 
   it.each([
     [423.554, "$423.55"],
