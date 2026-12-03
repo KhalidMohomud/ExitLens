@@ -1,7 +1,54 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { shortAddress } from "@/lib/format";
+import { isSolanaAddress } from "@/lib/solana/address";
 import { HowItWorks } from "./components/how-it-works";
 import { LogoMark } from "./components/logo";
 import { Scanner } from "./components/scanner";
+
+/**
+ * A scan link (/?address=...) previews as that wallet's share card. Only the
+ * image URL changes: the scan itself runs when the image is fetched.
+ */
+export async function generateMetadata({ searchParams }: PageProps<"/">): Promise<Metadata> {
+  const raw = (await searchParams).address;
+  const address = typeof raw === "string" ? raw.trim() : "";
+  if (!isSolanaAddress(address)) return {};
+
+  const title = `Wallet ${shortAddress(address)}: paper value vs real exit value`;
+  const description = "What this Solana wallet would really get selling everything right now. Checked with ExitLens.";
+  const card = {
+    url: `/api/card?address=${address}`,
+    width: 1200,
+    height: 630,
+    alt: `ExitLens share card for wallet ${shortAddress(address)}`,
+  };
+  return {
+    title: `${title} · ExitLens`,
+    description,
+    openGraph: { title, description, siteName: "ExitLens", type: "website", url: `/?address=${address}`, images: [card] },
+    twitter: { card: "summary_large_image", title, description, images: [card] },
+  };
+}
+
+/**
+ * The metadata reads searchParams; this tells Next the page is meant to be
+ * partly dynamic while the rest of it stays in the static shell.
+ */
+function DynamicMarker() {
+  return (
+    <Suspense fallback={null}>
+      <Connection />
+    </Suspense>
+  );
+}
+
+async function Connection() {
+  await connection();
+  return null;
+}
 
 export default function Home() {
   return (
@@ -52,6 +99,7 @@ export default function Home() {
           </a>
         </p>
       </footer>
+      <DynamicMarker />
     </div>
   );
 }

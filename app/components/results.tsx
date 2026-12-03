@@ -12,6 +12,7 @@ import {
 import type { ExitScore, ScanResult, TokenRow } from "@/lib/scan-types";
 import { roundLossPct, summarize, type ScanSummary } from "@/lib/summary";
 import { ScoreBadge } from "./score-badge";
+import { SharePanel } from "./share-panel";
 
 const INITIAL_ROWS = 25;
 
@@ -30,6 +31,7 @@ export function Results({ result }: { result: ScanResult }) {
   return (
     <section className="flex flex-col gap-6">
       <Summary result={result} summary={summary} />
+      <SharePanel result={result} />
 
       <div className="overflow-hidden rounded-2xl border border-line bg-card">
         <div className="overflow-x-auto">
